@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fitness Tracker Dashboard</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <header class="dashboard-header">
+            <div class="header-content">
+                <h1 class="dashboard-title">Fitness Tracker</h1>
+                <p class="current-date" id="currentDate"></p>
+            </div>
+            <button class="reset-btn" id="resetBtn">Reset Today</button>
+        </header>
+
+        <section class="goal-status" id="goalStatus">
+            <div class="status-message"></div>
+        </section>
+
+        <div class="metrics-grid">
+            <article class="metric-card steps-card">
+                <div class="card-header">
+                    <h2 class="card-title">Steps</h2>
+                    <svg class="card-icon" viewBox="0 0 24 24" width="24" height="24">
+                        <path d="M13.5 5.5c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm-6 9.5c0-1.1.9-2 2-2h1V7h-1c-2.2 0-4 1.8-4 4v3h2v-2zm6-2h-1V7h-1c-2.2 0-4 1.8-4 4v10h6v-2h-4v-4h4V12zm6-2h-1V7h-1c-2.2 0-4 1.8-4 4v10h6v-2h-4v-4h4V12z" fill="#3b82f6"/>
+                    </svg>
+                </div>
+                <div class="card-body">
+                    <div class="progress-container-circular">
+                        <svg class="circular-progress" viewBox="0 0 100 100">
+                            <circle class="steps-progress-bg" cx="50" cy="50" r="45"></circle>
+                            <circle class="steps-progress-fill" cx="50" cy="50" r="45" id="stepsProgressCircle"></circle>
+                        </svg>
+                        <div class="progress-text">
+                            <span class="current-value" id="stepsValue">0</span>
+                            <span class="goal-label">/ 10000</span>
+                        </div>
+                    </div>
+                    <div class="percentage-display steps-percent" id="stepsPercent">0%</div>
+                </div>
+                <div class="card-controls">
+                    <div class="input-group">
+                        <label for="stepsInput" class="sr-only">Steps input</label>
+                        <button class="btn-control" id="stepsDecrease" aria-label="Decrease steps">−</button>
+                        <input type="number" class="value-input" id="stepsInput" value="0" min="0">
+                        <button class="btn-control" id="stepsIncrease" aria-label="Increase steps">+</button>
+                    </div>
+                </div>
+            </article>
+
+            <article class="metric-card water-card">
+                <div class="card-header">
+                    <h2 class="card-title">Water Intake</h2>
+                    <svg class="card-icon" viewBox="0 0 24 24" width="24" height="24">
+                        <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.32 0z" fill="#0ea5e9"/>
+                    </svg>
+                </div>
+                <div class="card-body">
+                    <div class="water-glasses">
+                        <div class="glasses-grid" id="glassesContainer"></div>
+                    </div>
+                    <div class="water-stats">
+                        <span class="water-ml" id="waterMl">0</span>
+                        <span class="water-goal">/ 2000 ml</span>
+                    </div>
+                </div>
+                <div class="card-controls">
+                    <button class="btn-quick" id="waterQuick250">+250ml</button>
+                    <button class="btn-quick" id="waterQuick500">+500ml</button>
+                    <button class="btn-control-danger" id="waterReset">Clear</button>
+                </div>
+            </article>
+
+            <article class="metric-card calories-card">
+                <div class="card-header">
+                    <h2 class="card-title">Calories</h2>
+                    <svg class="card-icon" viewBox="0 0 24 24" width="24" height="24">
+                        <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" fill="#f59e0b"/>
+                    </svg>
+                </div>
+                <div class="card-body">
+                    <div class="progress-container-linear">
+                        <div class="progress-bar-wrapper">
+                            <div class="progress-bar-bg"></div>
+                            <div class="progress-bar-fill calories-bar" id="caloriesBar"></div>
+                        </div>
+                        <div class="calorie-details">
+                            <div class="calorie-item">
+                                <span class="label">Consumed</span>
+                                <span class="value" id="caloriesConsumed">0</span>
+                            </div>
+                            <div class="calorie-item">
+                                <span class="label">Goal</span>
+                                <span class="value" id="caloriesGoal">2000</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="card-controls">
+                    <div class="input-group">
+                        <label for="caloriesInput" class="input-label">Enter calories</label>
+                        <input type="number" class="value-input calorie-input" id="caloriesInput" placeholder="Enter calories" min="0">
+                        <button class="btn-add" id="addCalories">Add</button>
+                    </div>
+                    <div class="input-group">
+                        <label for="goalInput" class="input-label">Set daily goal</label>
+                        <input type="number" class="value-input goal-input" id="goalInput" placeholder="Set goal" min="100" max="5000">
+                    </div>
+                </div>
+            </article>
+
+            <article class="metric-card streak-card">
+                <div class="card-header">
+                    <h2 class="card-title">Streaks</h2>
+                    <svg class="card-icon" viewBox="0 0 24 24" width="24" height="24">
+                        <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V5h14v14zm-5.04-6.71l-2.75 3.54-2.25-2.76c-.35-.44-.99-.44-1.34 0-.34.44-.34 1.16 0 1.6l2.92 3.59c.35.44.99.44 1.34 0l4.42-5.73c.34-.44.34-1.16 0-1.6-.35-.44-.99-.44-1.34 0z" fill="#ef4444"/>
+                    </svg>
+                </div>
+                <div class="card-body">
+                    <div class="streak-container">
+                        <div class="streak-item current-streak">
+                            <div class="streak-number" id="currentStreak">0</div>
+                            <div class="streak-label">Current Streak</div>
+                        </div>
+                        <div class="streak-separator"></div>
+                        <div class="streak-item best-streak">
+                            <div class="streak-number" id="bestStreak">0</div>
+                            <div class="streak-label">Best Streak</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="streak-info">
+                    <p id="streakMessage">Keep your goals consistent!</p>
+                </div>
+            </article>
+        </div>
+
+        <footer class="dashboard-footer">
+            <p>Stay consistent, stay healthy</p>
+        </footer>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
