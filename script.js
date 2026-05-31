@@ -1,18 +1,22 @@
 class FitnessTracker {
     constructor() {
         this.storageKey = 'fitnessTrackerData';
+        this.themeKey = 'fitnessTrackerTheme';
         this.today = this.getTodayDate();
         this.data = this.loadData();
+        this.initTheme();
         this.init();
     }
 
-    getTodayDate() {
-        return new Date().toISOString().split('T')[0];
+    getTodayDate(date = new Date()) {
+        const year = date.getFullYear();
+        const month = String(date.getMonth() + 1).padStart(2, '0');
+        const day = String(date.getDate()).padStart(2, '0');
+        return `${year}-${month}-${day}`;
     }
 
-    loadData() {
-        const stored = localStorage.getItem(this.storageKey);
-        const defaultData = {
+    getDefaultData() {
+        return {
             date: this.today,
             steps: 0,
             water: 0,
@@ -22,79 +26,116 @@ class FitnessTracker {
             bestStreak: 0,
             lastGoalCompletedDate: null
         };
+    }
+
+    getSafeNumber(value, fallback = 0) {
+        const number = Number(value);
+        return Number.isFinite(number) ? number : fallback;
+    }
+
+    sanitizeData(data) {
+        const defaults = this.getDefaultData();
+        const sanitized = {
+            ...defaults,
+            ...data,
+            steps: Math.max(0, Math.round(this.getSafeNumber(data.steps))),
+            water: Math.max(0, Math.min(2000, Math.round(this.getSafeNumber(data.water)))),
+            calories: Math.max(0, Math.round(this.getSafeNumber(data.calories))),
+            caloriesGoal: Math.max(100, Math.round(this.getSafeNumber(data.caloriesGoal, defaults.caloriesGoal))),
+            currentStreak: Math.max(0, Math.round(this.getSafeNumber(data.currentStreak))),
+            bestStreak: Math.max(0, Math.round(this.getSafeNumber(data.bestStreak))),
+            lastGoalCompletedDate: data.lastGoalCompletedDate || null
+        };
+
+        sanitized.bestStreak = Math.max(sanitized.bestStreak, sanitized.currentStreak);
+        return sanitized;
+    }
+
+    loadData() {
+        const stored = localStorage.getItem(this.storageKey);
+        const defaultData = this.getDefaultData();
 
         if (!stored) {
             return defaultData;
         }
 
-        const parsed = JSON.parse(stored);
-        if (parsed.date !== this.today) {
-            this.checkStreakUpdate(parsed);
-            return {
-                ...defaultData,
-                date: this.today,
-                currentStreak: parsed.currentStreak,
-                bestStreak: parsed.bestStreak,
-                lastGoalCompletedDate: parsed.lastGoalCompletedDate
-            };
-        }
+        try {
+            const parsed = this.sanitizeData(JSON.parse(stored));
 
-        return parsed;
+            if (parsed.date !== this.today) {
+                const rolledData = this.rollDataToToday(parsed);
+                localStorage.setItem(this.storageKey, JSON.stringify(rolledData));
+                return rolledData;
+            }
+
+            return parsed;
+        } catch (error) {
+            localStorage.setItem(this.storageKey, JSON.stringify(defaultData));
+            return defaultData;
+        }
     }
 
-    checkStreakUpdate(oldData) {
+    rollDataToToday(oldData) {
+        const defaultData = this.getDefaultData();
         const yesterday = new Date();
         yesterday.setDate(yesterday.getDate() - 1);
-        const yesterdayStr = yesterday.toISOString().split('T')[0];
+        const yesterdayStr = this.getTodayDate(yesterday);
+        const goalsMet = this.wereGoalsMet(oldData);
+        let currentStreak = oldData.currentStreak;
+        let bestStreak = oldData.bestStreak;
+        let lastGoalCompletedDate = oldData.lastGoalCompletedDate;
 
-        const goalsMet = oldData.steps >= 10000 && oldData.water >= 2000 && oldData.calories >= oldData.caloriesGoal;
-
-        if (goalsMet && oldData.lastGoalCompletedDate === yesterdayStr) {
-            oldData.currentStreak++;
-            if (oldData.currentStreak > oldData.bestStreak) {
-                oldData.bestStreak = oldData.currentStreak;
-            }
-            oldData.lastGoalCompletedDate = this.today;
-        } else if (!goalsMet) {
-            oldData.currentStreak = 0;
-        } else {
-            oldData.currentStreak = 1;
-            oldData.lastGoalCompletedDate = this.today;
+        if (goalsMet && oldData.date === yesterdayStr) {
+            currentStreak = oldData.lastGoalCompletedDate === oldData.date ? oldData.currentStreak : oldData.currentStreak + 1;
+            lastGoalCompletedDate = oldData.date;
+        } else if (oldData.lastGoalCompletedDate !== yesterdayStr) {
+            currentStreak = 0;
         }
+
+        bestStreak = Math.max(bestStreak, currentStreak);
+
+        return {
+            ...defaultData,
+            caloriesGoal: oldData.caloriesGoal,
+            currentStreak,
+            bestStreak,
+            lastGoalCompletedDate
+        };
     }
 
     saveData() {
         localStorage.setItem(this.storageKey, JSON.stringify(this.data));
     }
 
-    updateSteps(value) {
-        this.data.steps = Math.max(0, value);
+    saveAndRender() {
+        this.updateGoalCompletion();
         this.saveData();
         this.render();
+    }
+
+    updateSteps(value) {
+        this.data.steps = Math.max(0, Math.round(this.getSafeNumber(value)));
+        this.saveAndRender();
     }
 
     updateWater(ml) {
-        this.data.water = Math.max(0, Math.min(2000, this.data.water + ml));
-        this.saveData();
-        this.render();
+        const nextWater = this.data.water + this.getSafeNumber(ml);
+        this.setWater(nextWater);
     }
 
     setWater(ml) {
-        this.data.water = Math.max(0, Math.min(2000, ml));
-        this.saveData();
-        this.render();
+        this.data.water = Math.max(0, Math.min(2000, Math.round(this.getSafeNumber(ml))));
+        this.saveAndRender();
     }
 
     addCalories(cal) {
-        this.data.calories += cal;
-        this.saveData();
-        this.render();
+        this.data.calories = Math.max(0, this.data.calories + Math.round(this.getSafeNumber(cal)));
+        this.saveAndRender();
     }
 
     setCaloriesGoal(goal) {
-        this.data.caloriesGoal = Math.max(100, goal);
-        this.saveData();
-        this.render();
+        this.data.caloriesGoal = Math.max(100, Math.round(this.getSafeNumber(goal, 2000)));
+        this.saveAndRender();
     }
 
     resetDaily() {
@@ -121,8 +162,26 @@ class FitnessTracker {
         return Math.min(100, (this.data.calories / this.data.caloriesGoal) * 100);
     }
 
+    wereGoalsMet(data) {
+        return data.steps >= 10000 && data.water >= 2000 && data.calories >= data.caloriesGoal;
+    }
+
     checkAllGoalsMet() {
-        return this.data.steps >= 10000 && this.data.water >= 2000 && this.data.calories >= this.data.caloriesGoal;
+        return this.wereGoalsMet(this.data);
+    }
+
+    updateGoalCompletion() {
+        if (!this.checkAllGoalsMet() || this.data.lastGoalCompletedDate === this.today) {
+            return;
+        }
+
+        const yesterday = new Date();
+        yesterday.setDate(yesterday.getDate() - 1);
+        const yesterdayStr = this.getTodayDate(yesterday);
+
+        this.data.currentStreak = this.data.lastGoalCompletedDate === yesterdayStr ? this.data.currentStreak + 1 : 1;
+        this.data.bestStreak = Math.max(this.data.bestStreak, this.data.currentStreak);
+        this.data.lastGoalCompletedDate = this.today;
     }
 
     render() {
@@ -132,13 +191,13 @@ class FitnessTracker {
         this.renderCalories();
         this.renderStreaks();
         this.renderGoalStatus();
+        this.renderSummary();
     }
 
     renderDate() {
         const dateEl = document.getElementById('currentDate');
         const options = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
-        const date = new Date(this.today).toLocaleDateString('en-US', options);
-        dateEl.textContent = date;
+        dateEl.textContent = new Date(`${this.today}T00:00:00`).toLocaleDateString('en-US', options);
     }
 
     renderSteps() {
@@ -146,56 +205,48 @@ class FitnessTracker {
         const stepsPercent = document.getElementById('stepsPercent');
         const stepsInput = document.getElementById('stepsInput');
         const progressCircle = document.getElementById('stepsProgressCircle');
+        const progress = this.getStepsProgress();
 
         this.animateNumber(stepsValue, this.data.steps, 300);
-        stepsPercent.textContent = this.getStepsProgress().toFixed(0) + '%';
+        stepsPercent.textContent = `${progress.toFixed(0)}%`;
         stepsInput.value = this.data.steps;
 
         const circumference = 282.7;
-        const offset = circumference - (this.getStepsProgress() / 100) * circumference;
-        progressCircle.style.strokeDashoffset = offset;
+        progressCircle.style.strokeDashoffset = circumference - (progress / 100) * circumference;
     }
 
     renderWater() {
         const glassesContainer = document.getElementById('glassesContainer');
         const waterMl = document.getElementById('waterMl');
 
-        glassesContainer.innerHTML = '';
+        const waterProgressFill = document.getElementById('waterProgressFill');
         const glassCount = 8;
         const glassVolume = 250;
 
+        glassesContainer.innerHTML = '';
+
         for (let i = 0; i < glassCount; i++) {
             const glass = document.createElement('button');
+            const glassAmount = (i + 1) * glassVolume;
             glass.className = 'glass';
             glass.type = 'button';
-            glass.setAttribute('aria-label', 'Water glass ' + (i + 1));
-            
-            const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-            svg.setAttribute('viewBox', '0 0 24 24');
-            svg.setAttribute('width', '16');
-            svg.setAttribute('height', '16');
-            svg.setAttribute('aria-hidden', 'true');
-            
-            const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-            path.setAttribute('d', 'M12 2.69l5.66 5.66a8 8 0 1 1-11.32 0z');
-            path.setAttribute('fill', 'currentColor');
-            
-            svg.appendChild(path);
-            glass.appendChild(svg);
+            glass.setAttribute('aria-label', `Set water intake to ${glassAmount} ml`);
+            glass.setAttribute('aria-pressed', String(this.data.water >= glassAmount));
+            glass.innerHTML = `
+                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                    <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.32 0z" fill="currentColor"></path>
+                </svg>
+            `;
 
-            if (this.data.water >= (i + 1) * glassVolume) {
+            if (this.data.water >= glassAmount) {
                 glass.classList.add('filled');
             }
 
-            glass.addEventListener('click', (e) => {
-                e.preventDefault();
-                const newWater = (i + 1) * glassVolume;
-                this.setWater(newWater);
-            });
-
+            glass.addEventListener('click', () => this.setWater(glassAmount));
             glassesContainer.appendChild(glass);
         }
 
+        waterProgressFill.style.width = `${this.getWaterProgress()}%`;
         this.animateNumber(waterMl, this.data.water, 300);
     }
 
@@ -203,12 +254,12 @@ class FitnessTracker {
         const caloriesBar = document.getElementById('caloriesBar');
         const caloriesConsumed = document.getElementById('caloriesConsumed');
         const caloriesGoal = document.getElementById('caloriesGoal');
+        const goalInput = document.getElementById('goalInput');
 
-        const progress = this.getCaloriesProgress();
-        caloriesBar.style.width = progress + '%';
-
+        caloriesBar.style.width = `${this.getCaloriesProgress()}%`;
         this.animateNumber(caloriesConsumed, this.data.calories, 300);
         caloriesGoal.textContent = this.data.caloriesGoal;
+        goalInput.value = this.data.caloriesGoal;
     }
 
     renderStreaks() {
@@ -224,11 +275,11 @@ class FitnessTracker {
         } else if (this.data.currentStreak === 1) {
             streakMessage.textContent = 'Great start! Keep going!';
         } else if (this.data.currentStreak < 5) {
-            streakMessage.textContent = 'Nice momentum! ' + this.data.currentStreak + ' days strong.';
+            streakMessage.textContent = `Nice momentum! ${this.data.currentStreak} days strong.`;
         } else if (this.data.currentStreak < 10) {
-            streakMessage.textContent = 'Impressive! ' + this.data.currentStreak + ' days of consistency.';
+            streakMessage.textContent = `Impressive! ${this.data.currentStreak} days of consistency.`;
         } else {
-            streakMessage.textContent = 'Outstanding! ' + this.data.currentStreak + ' day legendary streak!';
+            streakMessage.textContent = `Outstanding! ${this.data.currentStreak} day legendary streak!`;
         }
     }
 
@@ -241,18 +292,32 @@ class FitnessTracker {
             statusMessage.textContent = 'All daily goals achieved! Great work!';
         } else {
             goalStatus.classList.remove('active');
+            statusMessage.textContent = '';
         }
     }
 
+    renderSummary() {
+        document.getElementById('summarySteps').textContent = this.data.steps.toLocaleString();
+        document.getElementById('summaryWater').textContent = `${this.data.water}ml`;
+        document.getElementById('summaryCalories').textContent = this.data.calories.toLocaleString();
+    }
+
     animateNumber(element, target, duration = 500) {
-        const current = parseInt(element.textContent) || 0;
-        const increment = (target - current) / (duration / 16);
+        const current = parseInt(element.textContent, 10) || 0;
+        const safeTarget = Math.round(this.getSafeNumber(target));
+
+        if (current === safeTarget || duration <= 0) {
+            element.textContent = safeTarget;
+            return;
+        }
+
+        const increment = (safeTarget - current) / (duration / 16);
         let value = current;
 
         const interval = setInterval(() => {
             value += increment;
-            if ((increment > 0 && value >= target) || (increment < 0 && value <= target)) {
-                element.textContent = target;
+            if ((increment > 0 && value >= safeTarget) || (increment < 0 && value <= safeTarget)) {
+                element.textContent = safeTarget;
                 clearInterval(interval);
             } else {
                 element.textContent = Math.round(value);
@@ -260,10 +325,35 @@ class FitnessTracker {
         }, 16);
     }
 
+    initTheme() {
+        const savedTheme = localStorage.getItem(this.themeKey);
+        const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        const theme = savedTheme || (prefersDark ? 'dark' : 'light');
+        this.applyTheme(theme);
+    }
+
+    applyTheme(theme) {
+        const isDark = theme === 'dark';
+        const themeToggle = document.getElementById('themeToggle');
+        document.body.classList.toggle('dark-theme', isDark);
+
+        if (themeToggle) {
+            themeToggle.setAttribute('aria-pressed', String(isDark));
+            themeToggle.setAttribute('aria-label', `Switch to ${isDark ? 'light' : 'dark'} theme`);
+            themeToggle.querySelector('.theme-label').textContent = isDark ? 'Light' : 'Dark';
+        }
+    }
+
+    toggleTheme() {
+        const nextTheme = document.body.classList.contains('dark-theme') ? 'light' : 'dark';
+        localStorage.setItem(this.themeKey, nextTheme);
+        this.applyTheme(nextTheme);
+    }
+
     init() {
         document.getElementById('stepsDecrease').addEventListener('click', () => this.updateSteps(this.data.steps - 100));
         document.getElementById('stepsIncrease').addEventListener('click', () => this.updateSteps(this.data.steps + 100));
-        document.getElementById('stepsInput').addEventListener('change', (e) => this.updateSteps(parseInt(e.target.value) || 0));
+        document.getElementById('stepsInput').addEventListener('change', (e) => this.updateSteps(e.target.value));
 
         document.getElementById('waterQuick250').addEventListener('click', () => this.updateWater(250));
         document.getElementById('waterQuick500').addEventListener('click', () => this.updateWater(500));
@@ -271,25 +361,23 @@ class FitnessTracker {
 
         document.getElementById('addCalories').addEventListener('click', () => {
             const input = document.getElementById('caloriesInput');
-            const value = parseInt(input.value) || 0;
+            const value = this.getSafeNumber(input.value);
             if (value > 0) {
                 this.addCalories(value);
                 input.value = '';
             }
         });
 
-        document.getElementById('caloriesInput').addEventListener('keypress', (e) => {
+        document.getElementById('caloriesInput').addEventListener('keydown', (e) => {
             if (e.key === 'Enter') {
                 document.getElementById('addCalories').click();
             }
         });
 
-        document.getElementById('goalInput').addEventListener('change', (e) => {
-            const value = parseInt(e.target.value) || 2000;
-            this.setCaloriesGoal(value);
-        });
 
+        document.getElementById('goalInput').addEventListener('change', (e) => this.setCaloriesGoal(e.target.value));
         document.getElementById('resetBtn').addEventListener('click', () => this.resetDaily());
+        document.getElementById('themeToggle').addEventListener('click', () => this.toggleTheme());
 
         this.render();
     }
